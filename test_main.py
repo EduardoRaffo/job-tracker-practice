@@ -1,10 +1,15 @@
-import sqlite3
+import os
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from psycopg.conninfo import make_conninfo
+from psycopg.rows import dict_row
 
 from db import get_db, init_db
 from main import app
+
+TEST_DB_NAME = "tracker_test"
 
 
 def test_health(client):
@@ -201,14 +206,26 @@ def test_applications_require_token(client):
     assert response.status_code == 401
 
 
+@pytest.fixture(scope="session")
+def test_db_url():
+    admin_url = os.environ["DATABASE_URL"]
+    with psycopg.connect(admin_url, autocommit=True) as admin:
+        exists = admin.execute(
+            "SELECT 1 FROM pg_database WHERE datname = %s", (TEST_DB_NAME,)
+        ).fetchone()
+        if not exists:
+            admin.execute(f"CREATE DATABASE {TEST_DB_NAME}")
+    return make_conninfo(admin_url, dbname=TEST_DB_NAME)
+
+
 @pytest.fixture
-def client(tmp_path):
-    db_file = tmp_path / "test.db"
+def client(test_db_url):
+    with psycopg.connect(test_db_url) as conn:
+        init_db(conn)
+        conn.execute("TRUNCATE users, applications RESTART IDENTITY CASCADE")
 
     def override_get_db():
-        conn = sqlite3.connect(db_file, check_same_thread=False)
-        conn.row_factory = sqlite3.Row
-        init_db(conn)
+        conn = psycopg.connect(test_db_url, row_factory=dict_row)
         try:
             yield conn
         finally:

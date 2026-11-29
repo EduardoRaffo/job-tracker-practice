@@ -1,6 +1,11 @@
-import sqlite3
+import os
 
-DB_PATH = "tracker.db"
+import psycopg
+from dotenv import load_dotenv
+from psycopg.rows import dict_row
+
+load_dotenv()
+DATABASE_URL = os.environ["DATABASE_URL"]
 
 
 def init_db(conn):
@@ -8,10 +13,10 @@ def init_db(conn):
     conn.execute(
         """
             CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id SERIAL PRIMARY KEY,
                 email TEXT NOT NULL UNIQUE,
                 password_hash TEXT NOT NULL,
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                created_at TEXT NOT NULL DEFAULT now()
             )
             """
     )
@@ -19,7 +24,7 @@ def init_db(conn):
     conn.execute(
         """
             CREATE TABLE IF NOT EXISTS applications (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id SERIAL PRIMARY KEY,
                 company TEXT NOT NULL,
                 position TEXT NOT NULL,
                 status TEXT NOT NULL DEFAULT 'saved',
@@ -27,11 +32,11 @@ def init_db(conn):
             )
             """
     )
+    conn.commit()
 
 
 def get_db():
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
+    conn = psycopg.connect(DATABASE_URL, row_factory=dict_row)
     init_db(conn)
     try:
         yield conn

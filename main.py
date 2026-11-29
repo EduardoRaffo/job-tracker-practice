@@ -1,6 +1,6 @@
-import sqlite3
 from enum import Enum
 
+import psycopg
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pwdlib import PasswordHash
@@ -60,7 +60,7 @@ class Application(ApplicationCreate):
 
 def get_or_404(db, app_id, user_id):
     check = db.execute(
-        "SELECT * FROM applications WHERE id = ? AND user_id = ?",
+        "SELECT * FROM applications WHERE id = %s AND user_id = %s",
         (
             app_id,
             user_id,
@@ -76,13 +76,13 @@ def get_or_404(db, app_id, user_id):
 
 def get_current_user(
     token: str = Depends(oauth2_scheme),
-    db: sqlite3.Connection = Depends(get_db),
+    db: psycopg.Connection = Depends(get_db),
 ) -> UserPublic:
     user_id = decode_access_token(token)
     user = None
     if user_id is not None:
         user = db.execute(
-            "SELECT id, email FROM users WHERE id = ?", (user_id,)
+            "SELECT id, email FROM users WHERE id = %s", (user_id,)
         ).fetchone()
     if user is None:
         raise HTTPException(
@@ -98,11 +98,11 @@ def get_current_user(
 )
 def create_application(
     payload: ApplicationCreate,
-    db: sqlite3.Connection = Depends(get_db),
+    db: psycopg.Connection = Depends(get_db),
     current_user: UserPublic = Depends(get_current_user),
 ):
     cur = db.execute(
-        "INSERT INTO applications (company, position, status, user_id) VALUES (?, ?, ?, ?)",
+        "INSERT INTO applications (company, position, status, user_id) VALUES (%s, %s, %s, %s) RETURNING id",
         (
             payload.company,
             payload.position,
@@ -111,40 +111,42 @@ def create_application(
         ),
     )
     db.commit()
-    return Application(id=cur.lastrowid, **payload.model_dump())
+    return Application(id=cur.fetchone()["id"], **payload.model_dump())
 
 
 @app.post(
     "/auth/register", response_model=UserPublic, status_code=status.HTTP_201_CREATED
 )
-def register(payload: UserCreate, db: sqlite3.Connection = Depends(get_db)):
+def register(payload: UserCreate, db: psycopg.Connection = Depends(get_db)):
     email = payload.email.lower()
     hashed = hasher.hash(payload.password)
     try:
         cur = db.execute(
-            "INSERT INTO users (email, password_hash) VALUES (?, ?)",
+            "INSERT INTO users (email, password_hash) VALUES (%s, %s) RETURNING id",
             (
                 email,
                 hashed,
             ),
         )
+        user_id = cur.fetchone()["id"]
         db.commit()
-    except sqlite3.IntegrityError:
+    except psycopg.errors.UniqueViolation:
+        db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="El email ya está registrado",
         )
-    return UserPublic(id=cur.lastrowid, email=email)
+    return UserPublic(id=user_id, email=email)
 
 
 @app.post("/auth/login", response_model=Token)
 def login(
     form: OAuth2PasswordRequestForm = Depends(),
-    db: sqlite3.Connection = Depends(get_db),
+    db: psycopg.Connection = Depends(get_db),
 ):
     # Buscar al usuario por email
     user = db.execute(
-        "SELECT id, password_hash FROM users WHERE email = ?",
+        "SELECT id, password_hash FROM users WHERE email = %s",
         (form.username.lower(),),
     ).fetchone()
 
@@ -165,11 +167,11 @@ def read_me(current_user: UserPublic = Depends(get_current_user)):
 
 @app.get("/applications", response_model=list[Application])
 def list_applications(
-    db: sqlite3.Connection = Depends(get_db),
+    db: psycopg.Connection = Depends(get_db),
     current_user: UserPublic = Depends(get_current_user),
 ):
     rows = db.execute(
-        "SELECT * FROM applications WHERE user_id = ? ORDER BY id", (current_user.id,)
+        "SELECT * FROM applications WHERE user_id = %s ORDER BY id", (current_user.id,)
     )
     return [Application(**dict(r)) for r in rows]
 
@@ -177,7 +179,7 @@ def list_applications(
 @app.get("/applications/{app_id}", response_model=Application)
 def get_application(
     app_id: int,
-    db: sqlite3.Connection = Depends(get_db),
+    db: psycopg.Connection = Depends(get_db),
     current_user: UserPublic = Depends(get_current_user),
 ):
     return get_or_404(db, app_id, current_user.id)
@@ -187,15 +189,15 @@ def get_application(
 def update_application(
     app_id: int,
     payload: ApplicationUpdate,
-    db: sqlite3.Connection = Depends(get_db),
+    db: psycopg.Connection = Depends(get_db),
     current_user: UserPublic = Depends(get_current_user),
 ):
     get_or_404(db, app_id, current_user.id)
     changes = payload.model_dump(exclude_unset=True, exclude_none=True, mode="json")
     if changes:
-        columns = ",".join(f"{col} = ?" for col in changes)
+        columns = ",".join(f"{col} = %s" for col in changes)
         db.execute(
-            f"UPDATE applications SET {columns} WHERE id = ?",
+            f"UPDATE applications SET {columns} WHERE id = %s",
             (*changes.values(), app_id),
         )
         db.commit()
@@ -206,9 +208,9 @@ def update_application(
 @app.delete("/applications/{app_id}", status_code=status.HTTP_204_NO_CONTENT)
 def del_application(
     app_id: int,
-    db: sqlite3.Connection = Depends(get_db),
+    db: psycopg.Connection = Depends(get_db),
     current_user: UserPublic = Depends(get_current_user),
 ):
     get_or_404(db, app_id, current_user.id)
-    db.execute("DELETE FROM applications WHERE id = ?", (app_id,))
+    db.execute("DELETE FROM applications WHERE id = %s", (app_id,))
     db.commit()
