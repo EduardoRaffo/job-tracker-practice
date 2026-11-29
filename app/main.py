@@ -6,8 +6,8 @@ from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pwdlib import PasswordHash
 from pydantic import BaseModel, EmailStr, Field
 
-from db import get_db
-from security import create_access_token, decode_access_token
+from app.db import get_db
+from app.security import create_access_token, decode_access_token
 
 app = FastAPI()
 hasher = PasswordHash.recommended()

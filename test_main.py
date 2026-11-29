@@ -6,8 +6,8 @@ from fastapi.testclient import TestClient
 from psycopg.conninfo import make_conninfo
 from psycopg.rows import dict_row
 
-from db import get_db, init_db
-from main import app
+from app.db import get_db, init_db
+from app.main import app
 
 TEST_DB_NAME = "tracker_test"
 
