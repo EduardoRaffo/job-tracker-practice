@@ -1,12 +1,17 @@
-from enum import Enum
-
 import psycopg
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pwdlib import PasswordHash
-from pydantic import BaseModel, EmailStr, Field
 
 from app.db import get_db
+from app.schemas import (
+    Application,
+    ApplicationCreate,
+    ApplicationUpdate,
+    Token,
+    UserCreate,
+    UserPublic,
+)
 from app.security import create_access_token, decode_access_token
 
 app = FastAPI()
@@ -17,45 +22,6 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 @app.get("/health")
 def health():
     return {"status": "ok"}
-
-
-class Status(str, Enum):
-    saved = "saved"
-    applied = "applied"
-    interview = "interview"
-    offer = "offer"
-    rejected = "rejected"
-
-
-class ApplicationCreate(BaseModel):
-    company: str = Field(min_length=1, max_length=120)
-    position: str = Field(min_length=1, max_length=120)
-    status: Status = Status.saved
-
-
-class ApplicationUpdate(BaseModel):
-    company: str | None = Field(default=None, min_length=1, max_length=120)
-    position: str | None = Field(default=None, min_length=1, max_length=120)
-    status: Status | None = None
-
-
-class UserCreate(BaseModel):
-    email: EmailStr
-    password: str = Field(min_length=8, max_length=128)
-
-
-class UserPublic(BaseModel):
-    id: int
-    email: EmailStr
-
-
-class Token(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
-
-
-class Application(ApplicationCreate):
-    id: int
 
 
 def get_or_404(db, app_id, user_id):
