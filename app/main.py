@@ -1,9 +1,10 @@
 import psycopg
 from fastapi import Depends, FastAPI, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from fastapi.security import OAuth2PasswordRequestForm
 from pwdlib import PasswordHash
 
 from app.db import get_db
+from app.deps import get_current_user, get_or_404
 from app.schemas import (
     Application,
     ApplicationCreate,
@@ -16,47 +17,11 @@ from app.security import create_access_token, decode_access_token
 
 app = FastAPI()
 hasher = PasswordHash.recommended()
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
 
 @app.get("/health")
 def health():
     return {"status": "ok"}
-
-
-def get_or_404(db, app_id, user_id):
-    check = db.execute(
-        "SELECT * FROM applications WHERE id = %s AND user_id = %s",
-        (
-            app_id,
-            user_id,
-        ),
-    ).fetchone()
-    if check is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Candidatura no encontrada",
-        )
-    return Application(**dict(check))
-
-
-def get_current_user(
-    token: str = Depends(oauth2_scheme),
-    db: psycopg.Connection = Depends(get_db),
-) -> UserPublic:
-    user_id = decode_access_token(token)
-    user = None
-    if user_id is not None:
-        user = db.execute(
-            "SELECT id, email FROM users WHERE id = %s", (user_id,)
-        ).fetchone()
-    if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token inválido o caducado",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    return UserPublic(id=user["id"], email=user["email"])
 
 
 @app.post(
