@@ -16,7 +16,7 @@ def init_db(conn):
                 id SERIAL PRIMARY KEY,
                 email TEXT NOT NULL UNIQUE,
                 password_hash TEXT NOT NULL,
-                created_at TEXT NOT NULL DEFAULT now()
+                created_at TIMESTAMPTZ NOT NULL DEFAULT now()
             )
             """
     )
