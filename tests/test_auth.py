@@ -1,3 +1,8 @@
+import jwt
+
+from app.security import ALGORITHM, SECRET_KEY
+
+
 def test_register_user(client):
     email_test = "test@testmail.com"
     password_test = "TestPassword"
@@ -87,4 +92,10 @@ def test_login_unknown_email(client):
 
 def test_applications_require_token(client):
     response = client.get("/applications")
+    assert response.status_code == 401
+
+
+def test_token_without_exp_is_rejected(auth_client):
+    token = jwt.encode({"sub": "1"}, SECRET_KEY, algorithm=ALGORITHM)
+    response = auth_client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 401
