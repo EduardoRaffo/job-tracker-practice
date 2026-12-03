@@ -1,7 +1,6 @@
 from logging.config import fileConfig
 
-from sqlalchemy import engine_from_config
-from sqlalchemy import pool
+from sqlalchemy import engine_from_config, pool
 
 from alembic import context
 from app.db import DATABASE_URL
@@ -10,10 +9,12 @@ from app.db import DATABASE_URL
 # access to the values within the .ini file in use.
 config = context.config
 
-config.set_main_option(
-    "sqlalchemy.url",
-    DATABASE_URL.replace("postgresql://", "postgresql+psycopg://", 1),
-)
+if config.get_main_option("sqlalchemy.url") is None:
+    config.set_main_option(
+        "sqlalchemy.url",
+        DATABASE_URL.replace("postgresql://", "postgresql+psycopg://", 1),
+    )
+
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
 if config.config_file_name is not None:

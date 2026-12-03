@@ -2,8 +2,9 @@ import os
 
 import psycopg
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
-from psycopg.conninfo import make_conninfo
 from psycopg.rows import dict_row
 
 from app.db import get_db, init_db
@@ -15,13 +16,23 @@ TEST_DB_NAME = "tracker_test"
 @pytest.fixture(scope="session")
 def test_db_url():
     admin_url = os.environ["DATABASE_URL"]
+    test_url = admin_url.rsplit("/", 1)[0] + f"/{TEST_DB_NAME}"
     with psycopg.connect(admin_url, autocommit=True) as admin:
         exists = admin.execute(
             "SELECT 1 FROM pg_database WHERE datname = %s", (TEST_DB_NAME,)
         ).fetchone()
         if not exists:
             admin.execute(f"CREATE DATABASE {TEST_DB_NAME}")
-    return make_conninfo(admin_url, dbname=TEST_DB_NAME)
+    with psycopg.connect(test_url, autocommit=True) as conn:
+        conn.execute("DROP SCHEMA public CASCADE")
+        conn.execute("CREATE SCHEMA public")
+    config = Config("alembic.ini")
+    config.set_main_option(
+        "sqlalchemy.url",
+        test_url.replace("postgresql://", "postgresql+psycopg://", 1),
+    )
+    command.upgrade(config, "head")
+    return test_url
 
 
 @pytest.fixture
