@@ -5,16 +5,16 @@ from sqlalchemy import engine_from_config, pool
 from alembic import context
 from app.db import DATABASE_URL
 
-# this is the Alembic Config object, which provides
-# access to the values within the .ini file in use.
-
 
 def to_sqlalchemy_url(url: str) -> str:
     for prefix in ("postgresql://", "postgres://"):
         if url.startswith(prefix):
             return "postgresql+psycopg://" + url[len(prefix) :]
-        return url
+    return url
 
+
+# this is the Alembic Config object, which provides
+# access to the values within the .ini file in use.
 
 config = context.config
 
