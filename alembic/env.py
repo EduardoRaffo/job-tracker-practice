@@ -5,15 +5,21 @@ from sqlalchemy import engine_from_config, pool
 from alembic import context
 from app.db import DATABASE_URL
 
+
+def to_sqlalchemy_url(url: str) -> str:
+    for prefix in ("postgresql://", "postgres://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix) :]
+    return url
+
+
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
+
 config = context.config
 
 if config.get_main_option("sqlalchemy.url") is None:
-    config.set_main_option(
-        "sqlalchemy.url",
-        DATABASE_URL.replace("postgresql://", "postgresql+psycopg://", 1),
-    )
+    config.set_main_option("sqlalchemy.url", to_sqlalchemy_url(DATABASE_URL))
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
