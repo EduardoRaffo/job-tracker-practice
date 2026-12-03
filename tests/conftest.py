@@ -2,12 +2,12 @@ import os
 
 import psycopg
 import pytest
-from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
 
-from app.db import get_db, init_db
+from alembic import command
+from app.db import get_db
 from app.main import app
 
 TEST_DB_NAME = "tracker_test"
@@ -38,7 +38,6 @@ def test_db_url():
 @pytest.fixture
 def client(test_db_url):
     with psycopg.connect(test_db_url) as conn:
-        init_db(conn)
         conn.execute("TRUNCATE users, applications RESTART IDENTITY CASCADE")
 
     def override_get_db():
