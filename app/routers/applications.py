@@ -73,7 +73,7 @@ def update_application(
 
 
 @router.delete("/{app_id}", status_code=status.HTTP_204_NO_CONTENT)
-def del_application(
+def delete_application(
     app_id: int,
     db: psycopg.Connection = Depends(get_db),
     current_user: UserPublic = Depends(get_current_user),
